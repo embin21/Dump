@@ -1,0 +1,12 @@
+name: Dump
+
+on:
+  workflow_dispatch:
+
+jobs:
+  dump:
+    name: Manual dump
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm manual run
+        run: echo "Manual dump workflow started. Add the authorized dump steps here."
