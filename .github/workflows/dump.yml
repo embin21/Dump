@@ -8,14 +8,17 @@ jobs:
       - name: Checkout Repo
         uses: actions/checkout@v4
 
+      - name: Install Linux Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libc++-dev libc++abi-dev libicu-dev
+
       - name: Download Files
         run: |
           set -euo pipefail
-          # THAY LINK UNITYFRAMEWORK CỦA BIN VÀO ĐÂY
+          # THAY LINK CỦA BIN VÀO ĐÂY
           curl --fail --show-error --location --retry 5 "https://files.catbox.moe/7lobzn" -o UnityFramework
-          # THAY LINK GLOBAL-METADATA.DAT CỦA BIN VÀO ĐÂY
           curl --fail --show-error --location --retry 5 "https://files.catbox.moe/pdc47f.dat" -o global-metadata.dat
-          # File nén Il2CppDumper (Giữ nguyên)
           curl --fail --show-error --location --retry 5 "https://files.catbox.moe/0x93o6.zip" -o dumper.zip
           
           test -s UnityFramework
@@ -26,15 +29,13 @@ jobs:
         run: |
           set -euo pipefail
           ls -lh UnityFramework global-metadata.dat dumper.zip
-          echo "--- Metadata header (first 64 bytes) ---"
-          head -c 64 global-metadata.dat | xxd || true
-          echo "--- Binary info ---"
+          echo "--- Kiểm tra xem file có phải bản Stub (file mồi) không ---"
           file UnityFramework || true
 
       - name: Setup .NET Runtime
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '6.0.x'
+          dotnet-version: '8.0.x' # Nâng lên .NET 8 để tương thích với Dumper
 
       - name: Setup Dumper
         run: |
@@ -45,6 +46,9 @@ jobs:
           test -n "$DUMPER_DLL"
           printf '%s\n' "$DUMPER_DLL" > dumper-path.txt
           echo "Using dumper: $DUMPER_DLL"
+          
+          echo "--- Kiểm tra phiên bản .NET ---"
+          dotnet --info | head -n 20
 
       - name: Run Dumper
         run: |
@@ -52,23 +56,17 @@ jobs:
           rm -rf output
           mkdir -p output
           DUMPER_DLL="$(cat dumper-path.txt)"
-          DUMPER_DIR="$(dirname "$DUMPER_DLL")"
-
-          if [ -f "$DUMPER_DIR/config.json" ] && command -v jq >/dev/null 2>&1; then
-            tmp_cfg="$(mktemp)"
-            jq '.ForceIl2CppVersion = true' "$DUMPER_DIR/config.json" > "$tmp_cfg" && mv "$tmp_cfg" "$DUMPER_DIR/config.json" || true
-          fi
-
+          
+          # Chạy trực tiếp không qua timeout để thấy log lỗi ngay lập tức
           set +e
-          # Đã đổi tên file binary thành UnityFramework trong lệnh chạy
-          timeout 180s dotnet "$DUMPER_DLL" UnityFramework global-metadata.dat ./output < /dev/null 2>&1 | tee dumper.log
+          dotnet "$DUMPER_DLL" UnityFramework global-metadata.dat ./output < /dev/null 2>&1 | tee dumper.log
           CODE=${PIPESTATUS[0]}
           set -e
 
           echo "Il2CppDumper exit code: $CODE"
 
           if ! find output -type f -print -quit | grep -q .; then
-            echo "::error::Il2CppDumper exited with code $CODE and produced no output files."
+            echo "::error::Il2CppDumper thất bại (Mã lỗi: $CODE)."
             echo "--- Last 100 lines of dumper.log ---"
             tail -n 100 dumper.log || true
             exit 1
