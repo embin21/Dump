@@ -1,4 +1,4 @@
-name: Dump IL2CPP
+name: Dump Kuboom IL2CPP
 on: [push, workflow_dispatch]
 
 jobs:
@@ -11,22 +11,25 @@ jobs:
       - name: Download Files
         run: |
           set -euo pipefail
-          curl --fail --show-error --location --retry 5 "https://files.catbox.moe/3liy8p" -o crossfirelegends
-          curl --fail --show-error --location --retry 5 "https://files.catbox.moe/gt4x6s.dat" -o global-metadata.dat
+          # THAY LINK UNITYFRAMEWORK CỦA BIN VÀO ĐÂY
+          curl --fail --show-error --location --retry 5 "https://files.catbox.moe/7lobzn" -o UnityFramework
+          # THAY LINK GLOBAL-METADATA.DAT CỦA BIN VÀO ĐÂY
+          curl --fail --show-error --location --retry 5 "https://files.catbox.moe/pdc47f.dat" -o global-metadata.dat
+          # File nén Il2CppDumper (Giữ nguyên)
           curl --fail --show-error --location --retry 5 "https://files.catbox.moe/0x93o6.zip" -o dumper.zip
-          test -s crossfirelegends
+          
+          test -s UnityFramework
           test -s global-metadata.dat
           test -s dumper.zip
 
       - name: Inspect Downloaded Files
         run: |
           set -euo pipefail
-          ls -lh crossfirelegends global-metadata.dat dumper.zip
+          ls -lh UnityFramework global-metadata.dat dumper.zip
           echo "--- Metadata header (first 64 bytes) ---"
           head -c 64 global-metadata.dat | xxd || true
           echo "--- Binary info ---"
-          file crossfirelegends || true
-          otool -l crossfirelegends 2>/dev/null | grep -E "name |cryptid" || true
+          file UnityFramework || true
 
       - name: Setup .NET Runtime
         uses: actions/setup-dotnet@v4
@@ -57,7 +60,8 @@ jobs:
           fi
 
           set +e
-          timeout 180s dotnet "$DUMPER_DLL" crossfirelegends global-metadata.dat ./output < /dev/null 2>&1 | tee dumper.log
+          # Đã đổi tên file binary thành UnityFramework trong lệnh chạy
+          timeout 180s dotnet "$DUMPER_DLL" UnityFramework global-metadata.dat ./output < /dev/null 2>&1 | tee dumper.log
           CODE=${PIPESTATUS[0]}
           set -e
 
@@ -76,7 +80,7 @@ jobs:
       - name: Upload Result
         uses: actions/upload-artifact@v4
         with:
-          name: Dump-Result
+          name: Kuboom-Dump-Result
           path: |
             output/
             dumper.log
