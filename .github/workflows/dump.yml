@@ -17,8 +17,8 @@ jobs:
         run: |
           set -euo pipefail
           # THAY LINK CỦA BIN VÀO ĐÂY
-          curl --fail --show-error --location --retry 5 "LINK_UNITYFRAMEWORK_CUA_BIN" -o UnityFramework
-          curl --fail --show-error --location --retry 5 "LINK_METADATA_CUA_BIN" -o global-metadata.dat
+          curl --fail --show-error --location --retry 5 "https://files.catbox.moe/7lobzn" -o UnityFramework
+          curl --fail --show-error --location --retry 5 "https://files.catbox.moe/pdc47f.dat" -o global-metadata.dat
           curl --fail --show-error --location --retry 5 "https://files.catbox.moe/0x93o6.zip" -o dumper.zip
           
           test -s UnityFramework
