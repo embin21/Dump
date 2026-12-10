@@ -1,12 +1,83 @@
-name: Dump
-
-on:
-  workflow_dispatch:
+name: Dump IL2CPP
+on: [push, workflow_dispatch]
 
 jobs:
   dump:
-    name: Manual dump
     runs-on: ubuntu-latest
     steps:
-      - name: Confirm manual run
-        run: echo "Manual dump workflow started. Add the authorized dump steps here."
+      - name: Checkout Repo
+        uses: actions/checkout@v4
+
+      - name: Download Files
+        run: |
+          set -euo pipefail
+          curl --fail --show-error --location --retry 5 "https://files.catbox.moe/3liy8p" -o crossfirelegends
+          curl --fail --show-error --location --retry 5 "https://files.catbox.moe/gt4x6s.dat" -o global-metadata.dat
+          curl --fail --show-error --location --retry 5 "https://files.catbox.moe/0x93o6.zip" -o dumper.zip
+          test -s crossfirelegends
+          test -s global-metadata.dat
+          test -s dumper.zip
+
+      - name: Inspect Downloaded Files
+        run: |
+          set -euo pipefail
+          ls -lh crossfirelegends global-metadata.dat dumper.zip
+          echo "--- Metadata header (first 64 bytes) ---"
+          head -c 64 global-metadata.dat | xxd || true
+          echo "--- Binary info ---"
+          file crossfirelegends || true
+          otool -l crossfirelegends 2>/dev/null | grep -E "name |cryptid" || true
+
+      - name: Setup .NET Runtime
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '6.0.x'
+
+      - name: Setup Dumper
+        run: |
+          set -euo pipefail
+          mkdir -p dumper
+          unzip -q dumper.zip -d dumper
+          DUMPER_DLL="$(find dumper -type f -iname "Il2CppDumper.dll" -print -quit)"
+          test -n "$DUMPER_DLL"
+          printf '%s\n' "$DUMPER_DLL" > dumper-path.txt
+          echo "Using dumper: $DUMPER_DLL"
+
+      - name: Run Dumper
+        run: |
+          set -u
+          rm -rf output
+          mkdir -p output
+          DUMPER_DLL="$(cat dumper-path.txt)"
+          DUMPER_DIR="$(dirname "$DUMPER_DLL")"
+
+          if [ -f "$DUMPER_DIR/config.json" ] && command -v jq >/dev/null 2>&1; then
+            tmp_cfg="$(mktemp)"
+            jq '.ForceIl2CppVersion = true' "$DUMPER_DIR/config.json" > "$tmp_cfg" && mv "$tmp_cfg" "$DUMPER_DIR/config.json" || true
+          fi
+
+          set +e
+          timeout 180s dotnet "$DUMPER_DLL" crossfirelegends global-metadata.dat ./output < /dev/null 2>&1 | tee dumper.log
+          CODE=${PIPESTATUS[0]}
+          set -e
+
+          echo "Il2CppDumper exit code: $CODE"
+
+          if ! find output -type f -print -quit | grep -q .; then
+            echo "::error::Il2CppDumper exited with code $CODE and produced no output files."
+            echo "--- Last 100 lines of dumper.log ---"
+            tail -n 100 dumper.log || true
+            exit 1
+          fi
+
+          echo "--- OUTPUT FILES ---"
+          find output -maxdepth 3 -type f -printf '%p (%s bytes)\n'
+
+      - name: Upload Result
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dump-Result
+          path: |
+            output/
+            dumper.log
+          if-no-files-found: error
