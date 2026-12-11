@@ -1,4 +1,4 @@
-name: Dump Kuboom IL2CPP
+name: Dump KS IL2CPP
 on: [push, workflow_dispatch]
 
 jobs:
@@ -17,8 +17,8 @@ jobs:
         run: |
           set -euo pipefail
           # THAY LINK CỦA BIN VÀO ĐÂY
-          curl --fail --show-error --location --retry 5 "https://files.catbox.moe/7lobzn" -o UnityFramework
-          curl --fail --show-error --location --retry 5 "https://files.catbox.moe/pdc47f.dat" -o global-metadata.dat
+          curl --fail --show-error --location --retry 5 "https://files.catbox.moe/0our84" -o UnityFramework
+          curl --fail --show-error --location --retry 5 "https://files.catbox.moe/cckccj.dat" -o global-metadata.dat
           curl --fail --show-error --location --retry 5 "https://files.catbox.moe/0x93o6.zip" -o dumper.zip
           
           test -s UnityFramework
@@ -72,7 +72,7 @@ jobs:
       - name: Upload Result
         uses: actions/upload-artifact@v4
         with:
-          name: Kuboom-Dump-Result
+          name: KS-Dump-Result
           path: |
             output/
             dumper.log
