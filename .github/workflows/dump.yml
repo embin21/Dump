@@ -52,17 +52,22 @@ jobs:
           DUMPER_REF: ${{ inputs.dumper_ref }}
         run: |
           set -euo pipefail
-          rm -rf dumper_src dumper_out
-          git clone --recursive "$DUMPER_REPO" dumper_src
+          REPO_URL="${DUMPER_REPO:-https://github.com/c01ns/Il2CppDumper.git}"
+          REF_NAME="${DUMPER_REF:-}"
 
-          if [ -n "$DUMPER_REF" ]; then
-            git -C dumper_src checkout "$DUMPER_REF"
+          test -n "$REPO_URL"
+          rm -rf dumper_src dumper_out
+          git clone --recursive "$REPO_URL" dumper_src
+          test -d dumper_src
+
+          if [ -n "$REF_NAME" ]; then
+            git -C dumper_src checkout "$REF_NAME"
             git -C dumper_src submodule update --init --recursive
           fi
 
           CSPROJ="$(find dumper_src -type f -iname "Il2CppDumper.csproj" -print -quit)"
-          if [ -z "$CSPROJ" ]; then
-            echo "::error::Không tìm thấy Il2CppDumper.csproj trong repo đã clone"
+          if [ -z "$CSPROJ" ] || [ ! -f "$CSPROJ" ]; then
+            echo "::error::Không tìm thấy Il2CppDumper.csproj trong dumper_src"
             find dumper_src -maxdepth 3 -ls
             exit 1
           fi
@@ -70,7 +75,12 @@ jobs:
           dotnet build "$CSPROJ" -c Release -o dumper_out
 
           DUMPER_DLL="$(find dumper_out -type f -iname "Il2CppDumper.dll" -print -quit)"
-          test -n "$DUMPER_DLL"
+          if [ -z "$DUMPER_DLL" ] || [ ! -f "$DUMPER_DLL" ]; then
+            echo "::error::Không tìm thấy Il2CppDumper.dll sau khi build"
+            find dumper_out -maxdepth 3 -ls
+            exit 1
+          fi
+
           printf '%s\n' "$DUMPER_DLL" > dumper-path.txt
           echo "Built dumper: $DUMPER_DLL"
 
@@ -81,7 +91,13 @@ jobs:
           set -u
           rm -rf output
           mkdir -p output
+
+          test -f dumper-path.txt
           DUMPER_DLL="$(cat dumper-path.txt)"
+          if [ -z "$DUMPER_DLL" ] || [ ! -f "$DUMPER_DLL" ]; then
+            echo "::error::Đường dẫn Il2CppDumper.dll không hợp lệ: '$DUMPER_DLL'"
+            exit 1
+          fi
 
           set +e
           dotnet "$DUMPER_DLL" UnityFramework global-metadata.dat ./output < /dev/null 2>&1 | tee dumper.log
