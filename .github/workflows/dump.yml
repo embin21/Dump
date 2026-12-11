@@ -3,10 +3,14 @@ on:
   push:
   workflow_dispatch:
     inputs:
-      dumper_url:
-        description: "Link zip Il2CppDumper có hỗ trợ metadata v39 (để trống sẽ dùng link mặc định)"
+      dumper_repo:
+        description: "URL repo Git của Il2CppDumper hỗ trợ metadata v39"
         required: false
-        default: "https://files.catbox.moe/0x93o6.zip"
+        default: "https://github.com/c01ns/Il2CppDumper.git"
+      dumper_ref:
+        description: "Branch, tag hoặc commit (để trống nếu dùng branch mặc định)"
+        required: false
+        default: ""
 
 jobs:
   dump:
@@ -18,50 +22,61 @@ jobs:
       - name: Install Linux Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libc++-dev libc++abi-dev libicu-dev
+          sudo apt-get install -y libc++-dev libc++abi-dev libicu-dev git
 
-      - name: Download Files
-        env:
-          DUMPER_URL: ${{ inputs.dumper_url }}
+      - name: Download Game Files
         run: |
           set -euo pipefail
           curl --fail --show-error --location --retry 5 "https://files.catbox.moe/0our84" -o UnityFramework
           curl --fail --show-error --location --retry 5 "https://files.catbox.moe/cckccj.dat" -o global-metadata.dat
-          curl --fail --show-error --location --retry 5 "${DUMPER_URL:-https://files.catbox.moe/0x93o6.zip}" -o dumper.zip
 
           test -s UnityFramework
           test -s global-metadata.dat
-          test -s dumper.zip
 
       - name: Inspect Downloaded Files
         run: |
           set -euo pipefail
-          ls -lh UnityFramework global-metadata.dat dumper.zip
+          ls -lh UnityFramework global-metadata.dat
           file UnityFramework || true
           echo "--- Metadata header (16 bytes) ---"
           head -c 16 global-metadata.dat | od -tx1
 
-      - name: Setup .NET Runtime
+      - name: Setup .NET SDK
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '6.0.x'
+          dotnet-version: '8.0.x'
 
-      - name: Setup Dumper
+      - name: Clone & Build Dumper (v39)
+        env:
+          DUMPER_REPO: ${{ inputs.dumper_repo }}
+          DUMPER_REF: ${{ inputs.dumper_ref }}
         run: |
           set -euo pipefail
-          rm -rf dumper
-          mkdir -p dumper
-          unzip -q dumper.zip -d dumper
-          DUMPER_DLL="$(find dumper -type f -iname "Il2CppDumper.dll" -print -quit)"
-          if [ -z "$DUMPER_DLL" ]; then
-            echo "::error::Không tìm thấy Il2CppDumper.dll bên trong dumper.zip"
-            find dumper -maxdepth 3 -ls
+          rm -rf dumper_src dumper_out
+          git clone --recursive "$DUMPER_REPO" dumper_src
+
+          if [ -n "$DUMPER_REF" ]; then
+            git -C dumper_src checkout "$DUMPER_REF"
+            git -C dumper_src submodule update --init --recursive
+          fi
+
+          CSPROJ="$(find dumper_src -type f -iname "Il2CppDumper.csproj" -print -quit)"
+          if [ -z "$CSPROJ" ]; then
+            echo "::error::Không tìm thấy Il2CppDumper.csproj trong repo đã clone"
+            find dumper_src -maxdepth 3 -ls
             exit 1
           fi
+
+          dotnet build "$CSPROJ" -c Release -o dumper_out
+
+          DUMPER_DLL="$(find dumper_out -type f -iname "Il2CppDumper.dll" -print -quit)"
+          test -n "$DUMPER_DLL"
           printf '%s\n' "$DUMPER_DLL" > dumper-path.txt
-          echo "Using dumper: $DUMPER_DLL"
+          echo "Built dumper: $DUMPER_DLL"
 
       - name: Run Dumper
+        env:
+          DOTNET_ROLL_FORWARD: LatestMajor
         run: |
           set -u
           rm -rf output
