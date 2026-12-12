@@ -27,8 +27,8 @@ jobs:
       - name: Download Game Files
         run: |
           set -euo pipefail
-          curl --fail --show-error --location --retry 5 "https://files.catbox.moe/0our84" -o UnityFramework
-          curl --fail --show-error --location --retry 5 "https://files.catbox.moe/cckccj.dat" -o global-metadata.dat
+          curl --fail --show-error --location --retry 5 "https://files.catbox.moe/jn1czg" -o UnityFramework
+          curl --fail --show-error --location --retry 5 "https://files.catbox.moe/n2336a.dat" -o global-metadata.dat
 
           test -s UnityFramework
           test -s global-metadata.dat
